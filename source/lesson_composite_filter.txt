@@ -1,0 +1,4 @@
+[0:v]scale=608:1080,curves=all='0/0 0.5/0.53 0.922/0.985 1/1',format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*clip(min(X\,W-1-X)/56\,0\,1)'[p];
+color=c=0xFAFAF8:s=1920x1080:r=30:d=120.9[bg];
+[bg][p]overlay=656:0:shortest=1[b];
+[b][1:v]overlay=0:0:shortest=1,format=yuv420p[v]

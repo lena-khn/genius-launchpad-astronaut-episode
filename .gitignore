@@ -1,0 +1,5 @@
+﻿*.mkv
+*.mov
+*.mp4
+*.wav
+node_modules/

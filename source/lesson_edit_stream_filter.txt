@@ -1,0 +1,8 @@
+[0:v]split=4[s1][s2][s3][s4];
+[s1]trim=0:41.5667,setpts=PTS-STARTPTS[a];
+[s2]trim=79.4:81.1,setpts=PTS-STARTPTS[b];
+[s3]trim=87.6:88.4333,setpts=PTS-STARTPTS[c];
+[s4]trim=44.1:120.9,setpts=PTS-STARTPTS[d];
+[a][b][c][d]concat=n=4:v=1:a=0,fps=30,format=yuv420p,
+zoompan=z='1+0.9*(clip((it-32.7)/0.45,0,1)-clip((it-39.25)/0.45,0,1))':x='clip(508-iw/zoom/2,0,iw-iw/zoom)':y='clip(520-ih/zoom/2,0,ih-ih/zoom)':d=1:s=1080x1920:fps=30,
+tpad=stop_mode=clone:stop_duration=2,scale=540:960[e]

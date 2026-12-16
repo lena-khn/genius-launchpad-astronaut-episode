@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Log scene acting test — player</title>
+<style>
+  :root{--plum:#3B2242;--paper:#FBF8F1}
+  body{margin:0;background:#1f1a24;color:#f4eee4;font:15px/1.4 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px}
+  h1{font-size:17px;margin:0;font-weight:600}
+  #stage{position:relative;width:min(96vw,1280px);aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden}
+  #stage svg{position:absolute;inset:0;width:100%;height:100%}
+  #paper{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:multiply;opacity:.6;pointer-events:none}
+  .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;width:min(96vw,1280px)}
+  button{background:#3a3142;color:#fff;border:1px solid #5a4e66;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
+  button:hover{background:#4a3f55} button.on{background:#7b5a8c}
+  input[type=range]{flex:1;min-width:240px}
+  #tc{font-family:Consolas,monospace;min-width:300px;text-align:center}
+  #note{max-width:min(96vw,1280px);color:#cbbfd6;font-size:13px}
+  kbd{background:#3a3142;border-radius:4px;padding:0 5px}
+</style></head><body>
+<h1>The Astronaut's Accidental Landing · acting test 00:59–01:07 (local frames 0–191 @ 24 fps)</h1>
+<div id="stage"><div id="svg"></div><img id="paper" alt="" src="__PAPER__"></div>
+<div class="bar">
+  <button id="play">▶ Play</button><button id="prev">◀ 1f</button><button id="next">1f ▶</button>
+  <input id="scrub" type="range" min="0" max="191" value="0"><span id="tc"></span>
+</div>
+<div class="bar">
+  <button id="sil">Silhouette</button><button id="loop" class="on">Loop</button><button id="mute">Sound on</button>
+  <span>Speed</span><button data-rate="0.25">¼×</button><button data-rate="0.5">½×</button><button data-rate="1" class="on">1×</button>
+</div>
+<p id="note">Keys: <kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> step one frame · <kbd>S</kbd> silhouette. Audio is the review mix; the voice is a TEMPORARY synthetic scratch for timing only (replace with the real narration). Sound follows playback at 1× only.</p>
+<audio id="aud" src="__AUDIO__" preload="auto"></audio>
+<script>__SCENE__</script>
+<script>
+const S = SceneLog, el = document.getElementById('svg'), scrub = document.getElementById('scrub'), tc = document.getElementById('tc'), aud = document.getElementById('aud');
+let f = 0, playing = false, sil = false, loop = true, rate = 1, t0 = 0, f0 = 0, muted = false;
+const cache = {};
+function draw() {
+  const key = (sil ? 's' : 'c') + f;
+  el.innerHTML = cache[key] || (cache[key] = S.renderFrame(f, { mode: sil ? 'silhouette' : null }));
+  document.getElementById('paper').style.display = sil ? 'none' : '';
+  scrub.value = f;
+  const ep = 59 + f / 24, m = Math.floor(ep / 60), s = Math.floor(ep % 60), ff = f % 24;
+  tc.textContent = `f ${String(f).padStart(3,'0')}  |  episode ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}+${String(ff).padStart(2,'0')}f`;
+}
+function tick(now) {
+  if (!playing) return;
+  let nf = f0 + Math.floor((now - t0) / 1000 * 24 * rate);
+  if (nf > 191) { if (loop) { f0 = 0; t0 = now; nf = 0; syncAudio(); } else { nf = 191; stop(); } }
+  if (nf !== f) { f = nf; draw(); }
+  requestAnimationFrame(tick);
+}
+function syncAudio() { if (rate === 1 && !muted) { aud.currentTime = f / 24; aud.play().catch(() => {}); } else aud.pause(); }
+function start() { playing = true; t0 = performance.now(); f0 = f >= 191 ? 0 : f; f = f0; syncAudio(); document.getElementById('play').textContent = '❚❚ Pause'; requestAnimationFrame(tick); }
+function stop() { playing = false; aud.pause(); document.getElementById('play').textContent = '▶ Play'; }
+document.getElementById('play').onclick = () => playing ? stop() : start();
+document.getElementById('prev').onclick = () => { stop(); f = Math.max(0, f - 1); draw(); };
+document.getElementById('next').onclick = () => { stop(); f = Math.min(191, f + 1); draw(); };
+scrub.oninput = () => { stop(); f = +scrub.value; draw(); };
+document.getElementById('sil').onclick = e => { sil = !sil; e.target.classList.toggle('on', sil); draw(); };
+document.getElementById('loop').onclick = e => { loop = !loop; e.target.classList.toggle('on', loop); };
+document.getElementById('mute').onclick = e => { muted = !muted; e.target.textContent = muted ? 'Sound off' : 'Sound on'; if (muted) aud.pause(); else if (playing) syncAudio(); };
+document.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => { rate = +b.dataset.rate; document.querySelectorAll('[data-rate]').forEach(x => x.classList.toggle('on', x === b)); if (playing) { f0 = f; t0 = performance.now(); syncAudio(); } });
+addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); playing ? stop() : start(); } if (e.key === 'ArrowLeft') document.getElementById('prev').click(); if (e.key === 'ArrowRight') document.getElementById('next').click(); if (e.key.toLowerCase() === 's') document.getElementById('sil').click(); });
+draw();
+</script></body></html>
