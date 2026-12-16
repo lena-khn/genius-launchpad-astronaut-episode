@@ -80,6 +80,8 @@
 
 **Lesson v5 (`2_Presenter_Lesson_v5_...mp4`, `3_COMBINED_Full_Episode_v5_...mp4`, current):** 0:00-5.2 she stays on the white lesson background ("Wow, what an adventure... what happened to the astronaut?"), then a hard cut into the ant scene. She is smaller (75% of v4), standing bottom-right with her lower-left shoulder softly faded where her original frame cut her arm. `lesson_scenes_build.ps1 -Matte <cut-out> [-Start 5.2]`.
 
+**Lesson v6 (`2_Presenter_Lesson_v6_launchpad_...mp4`, `3_COMBINED_Full_Episode_v6_...mp4`, current for this line):** all the white-background parts now use the supplied Launchpad background, with her centred (full-take RVM cut-out). Word list (24.5-32.75) pops up on the left with pictures while the camera zooms toward her, and the initial a's turn red on "the sound a" (32.0). Game words pop up at her side with pictures. Scenes and doors are as in v5. **v7** (`..._v7_halfbody...`, current): she is big and half-body, a little right of centre, in the Launchpad parts (scale 0.95). Game words and the talking apple moved to the left. Merge notes: `03_FINAL_EPISODE/FOR_MERGE_README_lesson_v7.md`.
+
 **Cartoon timing (episode clock):**
 - 0:00 Intro: the logo flies in, the rocket docks on top, whoosh, click and two notes.
 - 0:05 S1: the ship zooms through space; the cockpit apple, with the bite after "apple"; the spare apple on the dash.

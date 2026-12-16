@@ -1,0 +1,11 @@
+[0:v]fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration=2,scale=864:1536,format=rgba[p0];
+[2:v]scale=864:1536,format=gray[mk];
+[p0][mk]alphamerge[p];
+[1:v]scale=1920:1080,setsar=1[bg];
+[bg][p]overlay=528:-40:shortest=0[b1];
+[b1][3:v]overlay=0:0,format=yuv420p,trim=start_frame=1247,setpts=PTS-STARTPTS[vb];
+[4:v]fps=30,format=yuv420p,setsar=1,trim=end_frame=1247,setpts=PTS-STARTPTS[va];
+[va][vb]concat=n=2:v=1:a=0[v];
+[4:a]atrim=0:41.5667,asetpts=PTS-STARTPTS[a1];
+[0:a]atrim=start=41.5667,asetpts=PTS-STARTPTS[a2];
+[a1][a2]concat=n=2:v=0:a=1,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=2.0,atrim=0:122.9,afade=t=out:st=121.6:d=1.3,aresample=48000[aout]

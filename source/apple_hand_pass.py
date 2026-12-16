@@ -10,8 +10,9 @@ import sys, os, subprocess, json, numpy as np
 from PIL import Image, ImageFilter
 from scipy import ndimage as ndi
 V, A, OV, AP = sys.argv[1:5]; DBG = sys.argv[sys.argv.index('--debug') + 1] if '--debug' in sys.argv else None
-PX, PY, LW, LH = 656, 150, 608, 1080          # presenter layer placement in the 1920x1080 frame (matches lesson_client.js)
-WINDOWS = [(48.45, 49.6), (50.12, 55.03), (66.8, 70.6), (74.9, 77.9)]   # 'eating an apple' / 'hold your apple, a a' / 'make an a, a, apple' / game 'Apple, a, a, apple'
+PX, PY, LW, LH = 528, -40, 864, 1536
+K = LW / 608.0                                 # layout scale relative to the first tuning          # presenter layer placement in the 1920x1080 frame (matches lesson_client.js)
+WINDOWS = [(48.45, 49.6), (50.12, 55.03), (66.8, 70.6)]   # editor: no apple in her hand at 3:08 (game 'Apple')   # 'eating an apple' / 'hold your apple, a a' / 'make an a, a, apple' / game 'Apple, a, a, apple'
 BITES = [(48.25, 1), (53.32, 2)]
 APPLE_W = 150                                  # apple width in frame px (size of the editor's red ball)
 FPS = 30
@@ -38,16 +39,16 @@ def analyse(rgb, alpha, face_prev):
     coms = ndi.center_of_mass(sk, lab, range(1, n + 1))
     # head point: centre of the matte's top region
     ys = np.nonzero(alpha.max(1) > 140)[0]; top = ys[0] if len(ys) else 0
-    band = alpha[top:top + 260] > 140; hx = np.nonzero(band.any(0))[0].mean() if band.any() else LW / 2
-    hp = (top + 200, hx)
+    band = alpha[top:top + int(260 * K)] > 140; hx = np.nonzero(band.any(0))[0].mean() if band.any() else LW / 2
+    hp = (top + 200 * K, hx)
     fi = int(np.argmin([((c[0] - hp[0]) ** 2 + (c[1] - hp[1]) ** 2) / max(s, 1) ** .3 for c, s in zip(coms, sizes)]))
     fl = lab == fi + 1; fy, fx = np.nonzero(fl); bw, bh = fx.max() - fx.min(), fy.max() - fy.min()
-    clean = 120 < bw < 260 and 1.0 < bh / max(bw, 1) < 1.9
+    clean = 120 * K < bw < 260 * K and 1.0 < bh / max(bw, 1) < 1.9
     if clean or face_prev is None: face = ((fy.min() + fy.max()) / 2, (fx.min() + fx.max()) / 2, bh / 2 * 1.06, bw / 2 * 1.04)
     else: face = face_prev
     # her MOUTH comes from the head top instead (blonde hair passes the skin test, so skin regions can't place it)
-    hb = alpha[top + 40:top + 120] > 140; hcx = float(np.nonzero(hb.any(0))[0].mean()) if hb.any() else float(hx)
-    MOUTH[0] = (top + 205.0, hcx - 30.0)                                 # left corner of her mouth, layout px
+    hb = alpha[top + int(40 * K):top + int(120 * K)] > 140; hcx = float(np.nonzero(hb.any(0))[0].mean()) if hb.any() else float(hx)
+    MOUTH[0] = (top + 205.0 * K, hcx - 30.0 * K)                                 # left corner of her mouth, layout px
     yy, xx = np.mgrid[0:LH, 0:LW]
     fe = ((yy - face[0]) / face[2]) ** 2 + ((xx - face[1]) / face[3]) ** 2 <= 1
     hand = sk & ~fe & (yy > face[0] - face[2] * 1.6) & (xx < face[1] - face[3] * 0.35)   # her apple hand is always on picture-left of her face
@@ -55,10 +56,10 @@ def analyse(rgb, alpha, face_prev):
     lab2, n2 = ndi.label(hand)
     if n2 == 0: return None, None, face, None
     s2 = ndi.sum(np.ones_like(lab2), lab2, range(1, n2 + 1)); k = int(np.argmax(s2))
-    if s2[k] < 900: return None, None, face, None
+    if s2[k] < 900 * K * K: return None, None, face, None
     hm = lab2 == k + 1
     # keep everything hand-like (other big skin bits too, e.g. fingers split by the key)
-    keep = np.isin(lab2, [i + 1 for i, v in enumerate(s2) if v > 250])
+    keep = np.isin(lab2, [i + 1 for i, v in enumerate(s2) if v > 250 * K * K])
     hy, hxs = np.nonzero(hm); ytop = hy.min(); ybot = hy.max()
     upper = hy < ytop + 0.62 * (ybot - ytop)      # palm + fingers (wrist/forearm excluded from the anchor)
     anc = (hy[upper].mean(), hxs[upper].mean())
@@ -95,9 +96,9 @@ def main():
         place = []
         for j in range(len(recs)):
             top, gx, hw, my, mx = FT[j]
-            w = float(np.clip(1.12 * hw, 145, 195)); h = w * 720 / 584
-            mouth = (my, mx); chin = my + 70
-            grip = float(np.clip((chin + 140 - top) / 140, 0, 1))          # 1 = hand up at face height, 0 = low, palm up
+            w = float(np.clip(1.12 * hw, 145 * K, 195 * K)); h = w * 720 / 584
+            mouth = (my, mx); chin = my + 70 * K
+            grip = float(np.clip((chin + 140 * K - top) / (140 * K), 0, 1))          # 1 = hand up at face height, 0 = low, palm up
             cx = gx + 0.08 * w; cy = grip * (top + 0.42 * h) + (1 - grip) * (top - 0.28 * h)
             ex, ey = cx + 0.5 * w, cy                                        # right edge (bitten side) of the apple
             d = np.hypot(ex - mouth[1], ey - mouth[0]); k = float(np.clip(1 - d / (1.7 * w), 0, 1)) ** 0.8
@@ -124,19 +125,23 @@ def main():
             ap = apples[min(b, 2)]; w = max(8, int(w0 * ease)); h = int(ap.height * w / ap.width)
             api = ap.resize((w, h), Image.LANCZOS).rotate(-12 * kk, resample=Image.BICUBIC, expand=True)   # tips toward her mouth as it reaches the lips
             X, Y = int(PX + cx - api.width / 2), int(PY + cy - api.height / 2); w, h = api.size
-            ov = Image.open(p).convert('RGBA'); ov.alpha_composite(api, (max(0, X), max(0, Y)), (max(0, -X), max(0, -Y)))
+            ov = Image.open(p).convert('RGBA')
+            def paste(im, x, y):
+                l, t_, r, b_ = max(0, -x), max(0, -y), min(im.width, 1920 - x), min(im.height, 1080 - y)
+                if r > l and b_ > t_: ov.alpha_composite(im.crop((l, t_, r, b_)), (x + l, y + t_))
+            paste(api, X, Y)
             if hm is not None:
                 m = Image.fromarray((hm * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1.2))
                 m = Image.fromarray((np.array(m, np.float32) * (al.astype(np.float32) / 255)).astype(np.uint8))
                 box = (max(0, X - PX - 10), max(0, Y - PY - 10), min(LW, X - PX + w + 10), min(LH, Y - PY + h + 10))
                 if box[2] > box[0] and box[3] > box[1]:
                     patch = Image.fromarray(rgb).convert('RGBA').crop(box); patch.putalpha(m.crop(box))
-                    ov.alpha_composite(patch, (PX + box[0], PY + box[1]))
+                    paste(patch, PX + box[0], PY + box[1])
             ov.save(p); log.append([fi, round(float(cx), 1), round(float(cy), 1), round(float(u), 2), b])
             if DBG and fi % 6 == 0:
                 os.makedirs(DBG, exist_ok=True)
                 bg = Image.new('RGBA', (1920, 1080), (251, 247, 240, 255)); lay = Image.fromarray(rgb).convert('RGBA'); lay.putalpha(Image.fromarray(al))
-                bg.alpha_composite(lay, (PX, PY)); bg.alpha_composite(ov); bg.crop((PX - 40, PY - 40, PX + LW + 40, PY + 700)).save(os.path.join(DBG, f'd{fi:05d}.png'))
+                bg.alpha_composite(lay.crop((0, -PY, LW, 1080 - PY)), (PX, 0)); bg.alpha_composite(ov); bg.crop((PX - 40, 0, PX + LW + 40, 1080)).save(os.path.join(DBG, f'd{fi:05d}.png'))
     json.dump(log, open(os.path.join(OV, 'apple_track_log.json'), 'w'))
     print('apple frames:', len(log)); json.dump(DIAG, open(os.path.join(OV, 'apple_diag.json'), 'w'))
 
