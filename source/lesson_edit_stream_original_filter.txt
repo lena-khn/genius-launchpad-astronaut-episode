@@ -1,0 +1,1 @@
+[0:v]fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration=2,scale=540:960[e]

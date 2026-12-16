@@ -11,7 +11,7 @@ from PIL import Image, ImageFilter
 from scipy import ndimage as ndi
 V, A, OV, AP = sys.argv[1:5]; DBG = sys.argv[sys.argv.index('--debug') + 1] if '--debug' in sys.argv else None
 PX, PY, LW, LH = 656, 150, 608, 1080          # presenter layer placement in the 1920x1080 frame (matches lesson_client.js)
-WINDOWS = [(47.4, 49.6), (50.12, 55.03), (66.8, 70.6), (74.9, 77.9)]   # 'eating an apple' / 'hold your apple, a a' / 'make an a, a, apple' / game 'Apple, a, a, apple'
+WINDOWS = [(48.45, 49.6), (50.12, 55.03), (66.8, 70.6), (74.9, 77.9)]   # 'eating an apple' / 'hold your apple, a a' / 'make an a, a, apple' / game 'Apple, a, a, apple'
 BITES = [(48.25, 1), (53.32, 2)]
 APPLE_W = 150                                  # apple width in frame px (size of the editor's red ball)
 FPS = 30
@@ -45,6 +45,9 @@ def analyse(rgb, alpha, face_prev):
     clean = 120 < bw < 260 and 1.0 < bh / max(bw, 1) < 1.9
     if clean or face_prev is None: face = ((fy.min() + fy.max()) / 2, (fx.min() + fx.max()) / 2, bh / 2 * 1.06, bw / 2 * 1.04)
     else: face = face_prev
+    # her MOUTH comes from the head top instead (blonde hair passes the skin test, so skin regions can't place it)
+    hb = alpha[top + 40:top + 120] > 140; hcx = float(np.nonzero(hb.any(0))[0].mean()) if hb.any() else float(hx)
+    MOUTH[0] = (top + 205.0, hcx - 30.0)                                 # left corner of her mouth, layout px
     yy, xx = np.mgrid[0:LH, 0:LW]
     fe = ((yy - face[0]) / face[2]) ** 2 + ((xx - face[1]) / face[3]) ** 2 <= 1
     hand = sk & ~fe & (yy > face[0] - face[2] * 1.6) & (xx < face[1] - face[3] * 0.35)   # her apple hand is always on picture-left of her face
@@ -60,9 +63,10 @@ def analyse(rgb, alpha, face_prev):
     upper = hy < ytop + 0.62 * (ybot - ytop)      # palm + fingers (wrist/forearm excluded from the anchor)
     anc = (hy[upper].mean(), hxs[upper].mean())
     xs_u = hxs[upper]; feat = (float(ytop), float(np.percentile(xs_u, 50)), float(np.percentile(xs_u, 95) - np.percentile(xs_u, 5)))   # fingertip line, grip centre x, hand width
-    return anc, keep, face, feat
+    return anc, keep, face, feat + MOUTH[0]
 
 BITE_N = 0
+MOUTH = [(np.nan, np.nan)]
 DIAG = []
 def main():
     apples = {b: Image.open(os.path.join(AP, f'apple_b{b}.png')).convert('RGBA') for b in (0, 1, 2)}
@@ -74,7 +78,7 @@ def main():
         face = None; recs = []; feats = []; faces = []
         for j, (rgb, al) in enumerate(zip(src, alp)):
             anc, hm, face, ft = analyse(rgb, al, face)
-            recs.append((f0 + j, rgb, al, anc, hm)); feats.append(ft if ft else (np.nan,) * 3); faces.append(face if face else (np.nan,) * 4)
+            recs.append((f0 + j, rgb, al, anc, hm)); feats.append(ft if ft else (np.nan,) * 5); faces.append(face if face else (np.nan,) * 4)
         vis = np.array([r[3] is not None and r[3][0] < 0.64 * LH for r in recs])
         vis = ndi.binary_closing(vis, iterations=3) & ndi.binary_opening(vis, iterations=2)
         def smooth(arr):
@@ -90,22 +94,24 @@ def main():
         #      pulled to her lips when the hand comes to the mouth; a bite is taken each time it leaves the mouth
         place = []
         for j in range(len(recs)):
-            top, gx, hw = FT[j]; fcy, fcx, fry, frx = FC[j]
-            w = float(np.clip(1.12 * hw, 125, 200)); h = w * 720 / 584
-            mouth = (fcy + 0.45 * fry, fcx - 0.30 * frx); chin = fcy + fry
+            top, gx, hw, my, mx = FT[j]
+            w = float(np.clip(1.12 * hw, 145, 195)); h = w * 720 / 584
+            mouth = (my, mx); chin = my + 70
             grip = float(np.clip((chin + 140 - top) / 140, 0, 1))          # 1 = hand up at face height, 0 = low, palm up
             cx = gx + 0.08 * w; cy = grip * (top + 0.42 * h) + (1 - grip) * (top - 0.28 * h)
             ex, ey = cx + 0.5 * w, cy                                        # right edge (bitten side) of the apple
-            d = np.hypot(ex - mouth[1], ey - mouth[0]); k = float(np.clip(1 - d / (1.0 * w), 0, 1)) ** 0.7
+            d = np.hypot(ex - mouth[1], ey - mouth[0]); k = float(np.clip(1 - d / (1.7 * w), 0, 1)) ** 0.8
             DIAG.append((round((f0 + j) / FPS, 2), int(d), int(w), round(k, 2), int(top), int(mouth[0]), int(gx), int(mouth[1])))
-            cx += k * ((mouth[1] - 0.44 * w) - cx); cy += k * (mouth[0] - cy)
+            tx, ty = (mouth[1] - 0.44 * w) - cx, mouth[0] - cy; tl = np.hypot(tx, ty); lim = min(1.0, 0.6 * w / max(tl, 1))   # stays within reach of her fingers
+            cx += k * lim * tx; cy += k * lim * ty
+            cx = min(cx, mouth[1] - 0.46 * w)
             place.append((cx, cy, w, h, k))
         global BITE_N
         bites = []; peak = 0.0
         for j in range(len(place)):
             k = place[j][4] if vis[j] else 0
             peak = max(peak, k)
-            if peak > 0.8 and k < 0.55: BITE_N = min(2, BITE_N + 1); peak = 0.0
+            if peak > 0.6 and k < peak - 0.25: BITE_N = min(2, BITE_N + 1); peak = 0.0   # bite shows as it comes away from her mouth
             bites.append(BITE_N)
         sc = np.zeros(len(recs)); on = 0.0
         for j in range(len(recs)):
